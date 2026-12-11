@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SchoolBus Connect</title>
+<meta name="claude:search" content="SchoolBus Connect is a live school bus tracking demo, like the Where is my Train app. Parents pick a school and bus route, see running status and delay, a stop-by-stop timeline (passed stops red, current stop green), a route map, and can call or message the conductor. Uses simulated data.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="logo">🚌 School<span>Bus</span> Connect</div>
+  <div><button class="btn ghost" id="theme" style="color:#fff;padding:6px 10px">◐</button> <button class="btn ghost hidden" id="out" style="color:#fff;padding:6px 12px">Log out</button></div>
+</div></header>
+
+<!-- LANDING + LOGIN -->
+<section id="landing">
+  <div class="hero"><div class="wrap grid g2" style="align-items:center">
+    <div>
+      <h1>Know exactly where your child’s bus is.</h1>
+      <p>Live running status, delay updates, stop-by-stop progress and a direct line to the conductor — like “Where is my Train”, built for school buses.</p>
+      <span class="sim">DEMO · simulated GPS data</span>
+    </div>
+    <div class="card" style="color:var(--ink)">
+      <h2>Log in</h2>
+      <div class="tabs" id="roles"></div>
+      <input id="u" placeholder="Phone or email" value="parent@demo.in">
+      <input id="p" type="password" placeholder="Password" value="demo1234">
+      <button class="btn" style="width:100%" id="login">Log in</button>
+      <p class="note">Demo login: any details work. Roles: Parent, Driver, Student, School Admin.</p>
+    </div>
+  </div></div>
+  <div class="wrap grid g2">
+    <div class="card"><h2>📍 Live tracking</h2><p class="note">GPS module → ESP32 → Internet → Backend → website map (hardware proposed; this demo simulates it).</p></div>
+    <div class="card"><h2>🛡️ Student safety</h2><p class="note">Delay alerts, conductor contact, and planned geofencing and emergency alerts.</p></div>
+  </div>
+</section>
+
+<!-- APP -->
+<nav id="nav" class="wrap hidden" style="padding-bottom:0"><div class="tabs" style="margin:0"><button class="tab on" data-w="app">Parent portal</button><button class="tab" data-w="stu">Student portal</button><button class="tab" data-w="adm">School Admin</button></div></nav>
+<main id="app" class="wrap hidden">
+  <div class="row" style="align-items:center;margin-bottom:8px"><div><b id="who"></b><div class="note">Schools on SchoolBus Connect: <b id="cnt"></b></div></div><div style="text-align:right;flex:none"><span class="sim">SIMULATION</span></div></div>
+  <div id="kids" style="margin-bottom:12px"></div>
+  <div class="schools" id="schools"></div>
+
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card">
+      <div class="note" id="rname"></div>
+      <div class="status" style="margin:6px 0 4px"><span class="big" id="late"></span><span class="pill" id="pill"></span></div>
+      <div id="where" style="font-weight:600;margin-bottom:12px"></div>
+      <div class="lg"><span><i style="background:var(--red)"></i>Passed</span><span><i style="background:var(--green)"></i>At / current stop</span><span><i style="background:var(--grey)"></i>Upcoming</span></div>
+      <ul class="tl" id="tl"></ul>
+    </div>
+    <div class="grid" style="align-content:start">
+      <div class="card"><h2>Route map</h2><div class="lmap" id="map"></div></div>
+      <div class="card">
+        <h2>📞 Contact conductor</h2>
+        <div class="note" id="cond" style="margin-bottom:8px"></div>
+        <div class="row" style="margin-bottom:10px"><a class="btn" id="call">Call</a><a class="btn ghost" id="sms" style="color:var(--ink)">SMS</a></div>
+        <div class="chat" id="chat"></div>
+        <div class="chips" id="chips"></div>
+        <div class="row"><input id="msg" placeholder="Message the conductor…" style="margin:0;flex:3"><button class="btn" id="send" style="flex:1">Send</button></div>
+      </div>
+      <div class="card"><h2>👧 Child alerts</h2><div id="alerts"><div class="note">No child alerts yet. Alerts appear when your child boards, reaches school, or misses the bus.</div></div></div>
+      <div class="card"><h2>🔔 Bus notifications</h2><div id="notifs"></div></div>
+    </div>
+  </div>
+</main>
+
+<section id="adm" class="wrap hidden">
+  <div class="card" style="margin-bottom:16px">
+    <h2>📡 Live fleet tracking <span class="sim">SIMULATION</span></h2>
+    <div class="schools" id="afleet" style="margin-bottom:12px"></div>
+    <div class="grid g2">
+      <div>
+        <div id="ahead" style="font-weight:600;margin-bottom:4px"></div>
+        <div class="note" id="ainfo" style="margin-bottom:10px"></div>
+        <div class="lg"><span><i style="background:var(--red)"></i>Passed</span><span><i style="background:var(--green)"></i>At / current stop</span><span><i style="background:var(--grey)"></i>Upcoming</span></div>
+        <ul class="tl" id="atl"></ul>
+      </div>
+      <div><div class="lmap" id="amap"></div></div>
+    </div>
+  </div>
+  <div class="grid g2" style="align-items:start">
+    <div class="card">
+      <h2>🚌 Register bus &amp; allocate route</h2>
+      <input id="asch" list="sl" placeholder="School name"><datalist id="sl"></datalist>
+      <div class="row"><input id="abus" placeholder="Bus number (KA 01 F 1234)"><input id="acap" type="number" placeholder="Seats"></div>
+      <div class="row"><input id="arname" placeholder="Route name (Route 14)"><input id="aarea" placeholder="Area / locality"></div>
+      <textarea id="astops" rows="5" placeholder="Stops in order, one per line: Stop name, HH:MM, latitude, longitude&#10;(lat/lng optional · last line = school)"></textarea>
+      <div class="note"><b>Driver</b></div>
+      <div class="row"><input id="adrv" placeholder="Driver name"><input id="adph" type="tel" placeholder="Driver phone"></div>
+      <div class="note"><b>Conductor</b></div>
+      <div class="row"><input id="acnd" placeholder="Conductor name"><input id="acph" type="tel" placeholder="Conductor phone"></div>
+      <button class="btn" style="width:100%" id="areg">Register bus</button>
+      <p class="note" id="amsg"></p>
+    </div>
+    <div class="card"><h2>Allocated buses</h2><div id="alist"></div></div>
+  </div>
+</section>
+
+<section id="stu" class="wrap hidden">
+  <div class="grid g2" style="align-items:start">
+    <div class="card">
+      <h2>🎒 Register a student</h2>
+      <p class="note">Parents can register their child here with school and school bus number.</p>
+      <input id="kname" placeholder="Student full name">
+      <div class="row"><input id="kcls" placeholder="Class &amp; section (e.g. 5-B)"><input id="kroll" placeholder="Roll / admission no."></div>
+      <select id="ksch"></select>
+      <select id="kbus"></select>
+      <select id="kstop"></select>
+      <input id="kph" type="tel" placeholder="Parent / guardian phone">
+      <label class="note" style="display:block;margin-bottom:10px"><input type="checkbox" id="kmiss" style="width:auto;margin:0 6px 0 0">Demo: simulate this child missing the bus</label>
+      <button class="btn" style="width:100%" id="kreg">Register student</button>
+      <p class="note" id="kmsg"></p>
+    </div>
+    <div class="grid"><div class="card"><h2>Registered students</h2><div id="klist"></div></div><div class="card"><h2>🔔 Child alerts</h2><div id="alerts2"><div class="note">Alerts appear here when your child boards, reaches school, or misses the bus.</div></div></div></div>
+  </div>
+</section>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
